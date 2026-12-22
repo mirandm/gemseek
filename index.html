@@ -110,7 +110,7 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
     <button id="reset">Clear</button>
     <button id="auto">Auto ✕</button>
   </div>
-  <div class="row"><button id="previous">Previous level</button><button id="next">Skip level</button></div>
+  <div class="row"><button id="next">Next level</button></div>
 </main>
 <script>
 'use strict';
@@ -431,8 +431,8 @@ function render() {
   $('undo').disabled = won || !history.length;
   $('hint').disabled = $('reset').disabled = won;
   $('auto').setAttribute('aria-pressed', autoCross);
-  $('previous').disabled = level === 1;
-  $('next').textContent = !won ? 'Skip level' : stageOf(level + 1) === stageOf(level) ? 'Next level' : `Next: ${stageName(level + 1)}`;
+  $('next').style.visibility = won ? 'visible' : 'hidden';
+  $('next').textContent = stageOf(level + 1) === stageOf(level) ? 'Next level' : `Next: ${stageName(level + 1)}`;
   ['next', 'board', 'message'].forEach(id => $(id).classList.toggle('won', won));
   const done = (level - 1) % LEVELS_PER_STAGE;
   $('pips').innerHTML = [...Array(LEVELS_PER_STAGE).keys()].map(i => `<i class="${i < done || i === done && won ? 'done' : i === done ? 'now' : ''}"></i>`).join('');
@@ -514,7 +514,6 @@ $('auto').onclick = () => {
   if (!won) $('message').textContent = autoCross ? 'On: ruled-out cells are crossed out for you.' : 'Off: you cross out cells yourself.';
   render();
 };
-$('previous').onclick = () => start(level - 1);
 $('next').onclick = () => start(level + 1);
 $('hint').onclick = () => {
   const solution = puzzle.cols.map((c, row) => row * size + c);
