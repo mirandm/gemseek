@@ -8,10 +8,10 @@
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: #1b1a24; color: #f1edf7; font: 16px/1.4 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-main { width: min(100%, 560px, calc(100vh - 404px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
+main { width: min(100%, 560px, calc(100vh - 310px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
 header { display: flex; justify-content: space-between; align-items: baseline; }
 h1 { font-size: 24px; margin: 0; }
-#status { color: #b9b3c9; font-variant-numeric: tabular-nums; }
+#status { color: #b9b3c9; font-size: 14px; font-variant-numeric: tabular-nums; }
 #rules { color: #b9b3c9; font-size: 14px; margin: 4px 0 12px; }
 .row { display: flex; gap: 8px; margin: 10px 0; }
 .row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 10px; background: #34313f; color: inherit; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
@@ -38,8 +38,6 @@ h1 { font-size: 24px; margin: 0; }
 <main>
   <header><h1>Gemseek</h1><div id="status"></div></header>
   <div id="rules">Find one gem in every color, row and column. Gems never touch, not even diagonally.</div>
-  <div class="row" id="sizes" role="group" aria-label="Board size"></div>
-  <div class="row" id="difficulties" role="group" aria-label="Difficulty"></div>
   <div id="legend" aria-hidden="true"></div>
   <div id="board" role="group" aria-label="Board"></div>
   <div id="message" role="status"></div>
@@ -49,19 +47,23 @@ h1 { font-size: 24px; margin: 0; }
     <button id="reset">Clear</button>
     <button id="auto">Auto ✕</button>
   </div>
-  <div class="row"><button id="next">Skip level</button></div>
+  <div class="row"><button id="previous">Previous level</button><button id="next">Skip level</button></div>
 </main>
 <script>
 'use strict';
-const SIZES = [6, 7, 8, 9, 10];
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
+// Board size and difficulty index, moving on every LEVELS_PER_STAGE levels. The last stage never ends.
+const STAGES = [[6, 0], [7, 0], [7, 1], [8, 1], [9, 1], [9, 2], [10, 2]];
+const LEVELS_PER_STAGE = 5;
+const stageOf = level => STAGES[Math.min(Math.floor((level - 1) / LEVELS_PER_STAGE), STAGES.length - 1)];
+const stageName = level => `${stageOf(level)[0]}×${stageOf(level)[0]} ${DIFFICULTIES[stageOf(level)[1]]}`;
 const COLORS = [['Brown', '#a87855'], ['Orange', '#e39a3b'], ['Yellow', '#ecd676'], ['Green', '#8fce6c'], ['Teal', '#4f9d97'],
   ['Sky', '#7fc4f2'], ['Navy', '#53659c'], ['Violet', '#8360c3'], ['Magenta', '#bd5fa3'], ['Pink', '#f5afc8']];
 const EMPTY = 0, CROSS = 1, GEM = 2;
 const $ = id => document.getElementById(id);
 
 // ---------- Puzzle generation ----------
-// Seeded, so a given size, difficulty and level is the same puzzle for everyone.
+// Seeded, so a given level is the same puzzle for everyone.
 function randomFrom(seed) {
   return () => {
     seed = seed + 0x6D2B79F5 | 0;
@@ -229,20 +231,18 @@ function gemSvg(region, className) {
 }
 
 // ---------- Game state ----------
-let size, difficulty, level, puzzle, marks, history, seconds, won, hintCell = -1, cells = [];
+let size, level, puzzle, marks, history, seconds, won, hintCell = -1, cells = [];
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('gemseek')) || {}; } catch { }
-const levels = saved.levels || {};
 let autoCross = saved.autoCross !== false;
 
-const levelKey = (s, d) => `${s}-${DIFFICULTIES[d]}`;
 function save() {
-  levels[levelKey(size, difficulty)] = level;
-  try { localStorage.setItem('gemseek', JSON.stringify({ size, difficulty, levels, autoCross, marks, seconds })); } catch { }
+  try { localStorage.setItem('gemseek', JSON.stringify({ level, autoCross, marks, seconds })); } catch { }
 }
-function start(newSize, newDifficulty, newLevel, restored) {
-  size = newSize; difficulty = newDifficulty;
-  level = newLevel || levels[levelKey(size, difficulty)] || 1;
+function start(newLevel, restored) {
+  level = newLevel;
+  const [n, difficulty] = stageOf(level);
+  size = n;
   puzzle = createPuzzle(size, difficulty, level);
   marks = restored ? restored.marks : Array(size * size).fill(EMPTY);
   seconds = restored ? restored.seconds : 0;
@@ -279,8 +279,6 @@ function buildBoard() {
     board.append(cell);
     return cell;
   });
-  $('sizes').innerHTML = SIZES.map(s => `<button data-size="${s}" aria-pressed="${s === size}">${s}×${s}</button>`).join('');
-  $('difficulties').innerHTML = DIFFICULTIES.map((name, d) => `<button data-difficulty="${d}" aria-pressed="${d === difficulty}">${name}</button>`).join('');
 }
 function render() {
   const placed = gems();
@@ -305,13 +303,14 @@ function render() {
   $('undo').disabled = won || !history.length;
   $('hint').disabled = $('reset').disabled = won;
   $('auto').setAttribute('aria-pressed', autoCross);
-  $('next').textContent = won ? 'Next level' : 'Skip level';
+  $('previous').disabled = level === 1;
+  $('next').textContent = !won ? 'Skip level' : stageOf(level + 1) === stageOf(level) ? 'Next level' : `Next: ${stageName(level + 1)}`;
   $('next').setAttribute('aria-pressed', won);
   showStatus();
   save();
 }
 const clock = () => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-function showStatus() { $('status').textContent = `Level ${level} · ${clock()}`; }
+function showStatus() { $('status').textContent = `Level ${level} · ${stageName(level)} · ${clock()}`; }
 
 // ---------- Input: tap cycles a cell, drag paints crosses ----------
 let drag = null;
@@ -357,18 +356,15 @@ $('board').addEventListener('keydown', e => {
   cells[to].focus();
 });
 
-$('sizes').addEventListener('click', e => {
-  const picked = Number(e.target.dataset.size);
-  if (picked && picked !== size) start(picked, difficulty);
-});
-$('difficulties').addEventListener('click', e => {
-  const picked = Number(e.target.dataset.difficulty);
-  if (picked >= 0 && picked !== difficulty) start(size, picked);
-});
 $('undo').onclick = () => { marks = history.pop(); hintCell = -1; $('message').textContent = ''; render(); };
 $('reset').onclick = () => { remember(); marks.fill(EMPTY); render(); };
-$('auto').onclick = () => { autoCross = !autoCross; render(); };
-$('next').onclick = () => start(size, difficulty, level + 1);
+$('auto').onclick = () => {
+  autoCross = !autoCross;
+  if (!won) $('message').textContent = autoCross ? 'On: cells your gems rule out are crossed out for you.' : 'Off: you cross out cells yourself.';
+  render();
+};
+$('previous').onclick = () => start(level - 1);
+$('next').onclick = () => start(level + 1);
 $('hint').onclick = () => {
   const solution = puzzle.cols.map((c, row) => row * size + c);
   const wrong = marks.findIndex((m, i) => m === GEM && !solution.includes(i) || m === CROSS && solution.includes(i));
@@ -385,10 +381,8 @@ $('hint').onclick = () => {
 };
 setInterval(() => { if (!won && !document.hidden) { seconds++; showStatus(); if (seconds % 5 === 0) save(); } }, 1000);
 
-const firstSize = SIZES.includes(saved.size) ? saved.size : 6;
-const firstDifficulty = DIFFICULTIES[saved.difficulty] ? saved.difficulty : 0;
-const canRestore = saved.difficulty === firstDifficulty && Array.isArray(saved.marks) && saved.marks.length === firstSize ** 2;
-start(firstSize, firstDifficulty, 0, canRestore ? saved : null);
+const canRestore = Number.isInteger(saved.level) && saved.level > 0;
+start(canRestore ? saved.level : 1, canRestore ? saved : null);
 </script>
 </body>
 </html>
