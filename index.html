@@ -8,7 +8,7 @@
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: #1b1a24; color: #f1edf7; font: 16px/1.4 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-main { width: min(100%, 560px, calc(100vh - 350px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
+main { width: min(100%, 560px, calc(100vh - 404px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
 header { display: flex; justify-content: space-between; align-items: baseline; }
 h1 { font-size: 24px; margin: 0; }
 #status { color: #b9b3c9; font-variant-numeric: tabular-nums; }
@@ -39,6 +39,7 @@ h1 { font-size: 24px; margin: 0; }
   <header><h1>Gemseek</h1><div id="status"></div></header>
   <div id="rules">Find one gem in every color, row and column. Gems never touch, not even diagonally.</div>
   <div class="row" id="sizes" role="group" aria-label="Board size"></div>
+  <div class="row" id="difficulties" role="group" aria-label="Difficulty"></div>
   <div id="legend" aria-hidden="true"></div>
   <div id="board" role="group" aria-label="Board"></div>
   <div id="message" role="status"></div>
@@ -53,13 +54,14 @@ h1 { font-size: 24px; margin: 0; }
 <script>
 'use strict';
 const SIZES = [6, 7, 8, 9, 10];
+const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const COLORS = [['Brown', '#a87855'], ['Orange', '#e39a3b'], ['Yellow', '#ecd676'], ['Green', '#8fce6c'], ['Teal', '#4f9d97'],
   ['Sky', '#7fc4f2'], ['Navy', '#53659c'], ['Violet', '#8360c3'], ['Magenta', '#bd5fa3'], ['Pink', '#f5afc8']];
 const EMPTY = 0, CROSS = 1, GEM = 2;
 const $ = id => document.getElementById(id);
 
 // ---------- Puzzle generation ----------
-// Seeded, so a given size and level is the same puzzle for everyone.
+// Seeded, so a given size, difficulty and level is the same puzzle for everyone.
 function randomFrom(seed) {
   return () => {
     seed = seed + 0x6D2B79F5 | 0;
@@ -134,14 +136,59 @@ function staysConnected(regions, removed, n) {
   }
   return seen.size === cells.length;
 }
-function createPuzzle(n, level) {
-  const random = randomFrom(n * 100003 + level * 7919);
+function clash(a, b, regions, n) {
+  const rows = Math.abs(Math.floor(a / n) - Math.floor(b / n)), cols = Math.abs(a % n - b % n);
+  return !rows || !cols || rows < 2 && cols < 2 || regions[a] === regions[b];
+}
+// Solves the way a person would and returns the hardest reasoning needed.
+// 0 to 2 are the indexes of DIFFICULTIES, 3 is never offered as a level:
+// 0 = some row, column or color has a single cell left
+// 1 = a gem here would leave some row, column or color without any cell
+// 2 = k colors share k rows or columns, so other colors are ruled out there
+// 3 = none of these is enough, the player has to try and backtrack
+function hardestStep(regions, n) {
+  const all = regions.map((region, cell) => cell);
+  const lines = [cell => Math.floor(cell / n), cell => cell % n];
+  let open = all.slice(), units = [...lines, cell => regions[cell]].flatMap(key => [...Array(n).keys()].map(k => all.filter(cell => key(cell) === k)));
+  let hardest = 0;
+  while (units.length) {
+    const left = units.map(unit => unit.filter(cell => open.includes(cell)));
+    const single = left.find(unit => unit.length === 1);
+    if (single) {
+      const gem = single[0];
+      units = units.filter(unit => !unit.includes(gem));
+      open = open.filter(cell => !clash(cell, gem, regions, n));
+      continue;
+    }
+    let keep = open.filter(cell => !left.some(unit => !unit.includes(cell) && unit.every(other => clash(cell, other, regions, n))));
+    if (keep.length < open.length) { open = keep; hardest = Math.max(hardest, 1); continue; }
+    for (const line of lines) {
+      const linesOf = Array(n).fill(0);
+      open.forEach(cell => { linesOf[regions[cell]] |= 1 << line(cell); });
+      for (let set = 1; set < 1 << n && keep.length === open.length; set++) {
+        const colors = [...Array(n).keys()].filter(region => set >> region & 1);
+        if (colors.some(region => !linesOf[region])) continue;
+        const used = colors.reduce((mask, region) => mask | linesOf[region], 0);
+        if (used.toString(2).replaceAll('0', '').length !== colors.length) continue;
+        keep = open.filter(cell => set >> regions[cell] & 1 || !(used >> line(cell) & 1));
+      }
+    }
+    if (keep.length === open.length) return 3;
+    open = keep; hardest = 2;
+  }
+  return hardest;
+}
+function createPuzzle(n, difficulty, level) {
+  const random = randomFrom(n * 100003 + difficulty * 1000003 + level * 7919);
   while (true) {
     const cols = placeGems(n, random), regions = growRegions(cols, n, random);
     // Recolor a cell of every rival solution until only the intended one is left.
     for (let i = 0; i < 150; i++) {
       const rival = solve(regions, n, 2).find(s => s.some((c, row) => c !== cols[row]));
-      if (!rival) return { cols, regions };
+      if (!rival) {
+        if (hardestStep(regions, n) === difficulty) return { cols, regions };
+        break;
+      }
       const moves = [];
       rival.forEach((c, row) => {
         const cell = row * n + c;
@@ -182,19 +229,21 @@ function gemSvg(region, className) {
 }
 
 // ---------- Game state ----------
-let size, level, puzzle, marks, history, seconds, won, hintCell = -1, cells = [];
+let size, difficulty, level, puzzle, marks, history, seconds, won, hintCell = -1, cells = [];
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('gemseek')) || {}; } catch { }
 const levels = saved.levels || {};
 let autoCross = saved.autoCross !== false;
 
+const levelKey = (s, d) => `${s}-${DIFFICULTIES[d]}`;
 function save() {
-  levels[size] = level;
-  try { localStorage.setItem('gemseek', JSON.stringify({ size, levels, autoCross, marks, seconds })); } catch { }
+  levels[levelKey(size, difficulty)] = level;
+  try { localStorage.setItem('gemseek', JSON.stringify({ size, difficulty, levels, autoCross, marks, seconds })); } catch { }
 }
-function start(newSize, newLevel, restored) {
-  size = newSize; level = newLevel;
-  puzzle = createPuzzle(size, level);
+function start(newSize, newDifficulty, newLevel, restored) {
+  size = newSize; difficulty = newDifficulty;
+  level = newLevel || levels[levelKey(size, difficulty)] || 1;
+  puzzle = createPuzzle(size, difficulty, level);
   marks = restored ? restored.marks : Array(size * size).fill(EMPTY);
   seconds = restored ? restored.seconds : 0;
   history = []; won = false; hintCell = -1;
@@ -202,10 +251,7 @@ function start(newSize, newLevel, restored) {
   buildBoard();
   render();
 }
-const conflict = (a, b) => {
-  const rows = Math.abs(Math.floor(a / size) - Math.floor(b / size)), cols = Math.abs(a % size - b % size);
-  return !rows || !cols || rows < 2 && cols < 2 || puzzle.regions[a] === puzzle.regions[b];
-};
+const conflict = (a, b) => clash(a, b, puzzle.regions, size);
 const gems = () => marks.map((m, i) => i).filter(i => marks[i] === GEM);
 const isAuto = cell => autoCross && marks[cell] === EMPTY && gems().some(g => conflict(g, cell));
 
@@ -234,6 +280,7 @@ function buildBoard() {
     return cell;
   });
   $('sizes').innerHTML = SIZES.map(s => `<button data-size="${s}" aria-pressed="${s === size}">${s}×${s}</button>`).join('');
+  $('difficulties').innerHTML = DIFFICULTIES.map((name, d) => `<button data-difficulty="${d}" aria-pressed="${d === difficulty}">${name}</button>`).join('');
 }
 function render() {
   const placed = gems();
@@ -312,12 +359,16 @@ $('board').addEventListener('keydown', e => {
 
 $('sizes').addEventListener('click', e => {
   const picked = Number(e.target.dataset.size);
-  if (picked && picked !== size) start(picked, levels[picked] || 1);
+  if (picked && picked !== size) start(picked, difficulty);
+});
+$('difficulties').addEventListener('click', e => {
+  const picked = Number(e.target.dataset.difficulty);
+  if (picked >= 0 && picked !== difficulty) start(size, picked);
 });
 $('undo').onclick = () => { marks = history.pop(); hintCell = -1; $('message').textContent = ''; render(); };
 $('reset').onclick = () => { remember(); marks.fill(EMPTY); render(); };
 $('auto').onclick = () => { autoCross = !autoCross; render(); };
-$('next').onclick = () => start(size, level + 1);
+$('next').onclick = () => start(size, difficulty, level + 1);
 $('hint').onclick = () => {
   const solution = puzzle.cols.map((c, row) => row * size + c);
   const wrong = marks.findIndex((m, i) => m === GEM && !solution.includes(i) || m === CROSS && solution.includes(i));
@@ -335,8 +386,9 @@ $('hint').onclick = () => {
 setInterval(() => { if (!won && !document.hidden) { seconds++; showStatus(); if (seconds % 5 === 0) save(); } }, 1000);
 
 const firstSize = SIZES.includes(saved.size) ? saved.size : 6;
-const canRestore = Array.isArray(saved.marks) && saved.marks.length === firstSize ** 2;
-start(firstSize, levels[firstSize] || 1, canRestore ? saved : null);
+const firstDifficulty = DIFFICULTIES[saved.difficulty] ? saved.difficulty : 0;
+const canRestore = saved.difficulty === firstDifficulty && Array.isArray(saved.marks) && saved.marks.length === firstSize ** 2;
+start(firstSize, firstDifficulty, 0, canRestore ? saved : null);
 </script>
 </body>
 </html>
