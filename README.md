@@ -8,7 +8,9 @@ A logic puzzle: find the hidden gems.
 
 Play: https://mirandm.github.io/gemseek/
 
-Or open `index.html` in a browser. No build, no dependencies, works offline.
+**On iPhone:** open the link in Safari, tap Share, then "Add to Home Screen". The app opens full screen and works offline after the first start.
+
+Or open `index.html` in a browser. No build, no dependencies.
 
 **Controls:** tap a cell to cycle ✕ → gem → empty; drag to paint or erase ✕. Keyboard: arrows and Enter.
 

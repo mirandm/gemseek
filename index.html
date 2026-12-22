@@ -5,19 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1420">
 <meta name="description" content="A logic puzzle: find the hidden gems.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gemseek">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M28 12H72L96 40 50 94 4 40Z' fill='%2335e0c4'/><path d='M28 12H72L68 40H32Z' fill='%23bff5ea'/></svg>">
 <title>Gemseek</title>
 <style>
 * { box-sizing: border-box; }
 :root { --gold: #ffcb52; --ink: #0b1420; --muted: #9fb4c4; }
-html { background: var(--ink); }
+html { background: var(--ink); overscroll-behavior: none; touch-action: manipulation; }
 body { margin: 0; min-height: 100vh; color: #f3f8fb; font: 16px/1.4 ui-rounded, "SF Pro Rounded", Nunito, "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
   conic-gradient(from 200deg at 12% -8%, #0000 0 300deg, #5fe0d00d 0 318deg, #0000 0 330deg, #5fe0d014 0 345deg, #0000 0),
   conic-gradient(from 100deg at 105% 30%, #0000 0 140deg, #ffcb520b 0 155deg, #0000 0 163deg, #ff7ac010 0 185deg, #0000 0),
   conic-gradient(from 0deg at 40% 112%, #0000 0 320deg, #5cc3ff10 0 338deg, #0000 0 350deg, #5cc3ff0a 0 372deg),
   radial-gradient(90% 60% at 50% 35%, #1c4152, #0b1420 85%); }
-main { width: min(100%, 540px, calc(100vh - 345px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
+main { width: min(100%, 540px, calc(100vh - 345px)); min-width: min(100%, 340px); margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom)); }
 header { display: flex; justify-content: space-between; align-items: center; }
 h1 { display: flex; align-items: center; gap: 8px; font-size: 28px; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; margin: 0; }
 h1 svg { width: 34px; height: 34px; filter: drop-shadow(0 0 10px #35e0c4aa); }
@@ -31,7 +36,7 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 #pips i.now { background: none; border: 2px solid var(--gold); }
 #rules { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
 .row { display: flex; gap: 8px; margin: 10px 0; }
-.row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 13px; background: #28475a; box-shadow: 0 4px 0 #142b39, inset 0 1px 0 #ffffff2b; color: inherit; font: inherit; font-weight: 800; text-align: center; cursor: pointer; transition: transform .08s, box-shadow .08s; }
+.row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 13px; background: #28475a; box-shadow: 0 4px 0 #142b39, inset 0 1px 0 #ffffff2b; color: inherit; font: inherit; font-weight: 800; text-align: center; cursor: pointer; transition: transform .08s, box-shadow .08s; touch-action: manipulation; }
 .row > :active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #142b39, inset 0 1px 0 #ffffff2b; }
 .row > [aria-pressed=true] { background: #bff5ea; color: #0c2b2b; box-shadow: 0 4px 0 #58a699; }
 .row > :disabled { opacity: .4; cursor: default; }
@@ -445,6 +450,7 @@ setInterval(() => { if (!won && !document.hidden) { seconds++; showStatus(); if 
 
 const canRestore = Number.isInteger(saved.level) && saved.level > 0;
 start(canRestore ? saved.level : 1, canRestore ? saved : null);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
