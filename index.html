@@ -3,40 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b1a24">
+<meta name="theme-color" content="#0b1420">
+<meta name="description" content="A logic puzzle: find the hidden gems.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M28 12H72L96 40 50 94 4 40Z' fill='%2335e0c4'/><path d='M28 12H72L68 40H32Z' fill='%23bff5ea'/></svg>">
 <title>Gemseek</title>
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: #1b1a24; color: #f1edf7; font: 16px/1.4 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-main { width: min(100%, 560px, calc(100vh - 310px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
-header { display: flex; justify-content: space-between; align-items: baseline; }
-h1 { font-size: 24px; margin: 0; }
-#status { color: #b9b3c9; font-size: 14px; font-variant-numeric: tabular-nums; }
-#rules { color: #b9b3c9; font-size: 14px; margin: 4px 0 12px; }
+:root { --gold: #ffcb52; --ink: #0b1420; --muted: #9fb4c4; }
+html { background: var(--ink); }
+body { margin: 0; min-height: 100vh; color: #f3f8fb; font: 16px/1.4 ui-rounded, "SF Pro Rounded", Nunito, "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
+  conic-gradient(from 200deg at 12% -8%, #0000 0 300deg, #5fe0d00d 0 318deg, #0000 0 330deg, #5fe0d014 0 345deg, #0000 0),
+  conic-gradient(from 100deg at 105% 30%, #0000 0 140deg, #ffcb520b 0 155deg, #0000 0 163deg, #ff7ac010 0 185deg, #0000 0),
+  conic-gradient(from 0deg at 40% 112%, #0000 0 320deg, #5cc3ff10 0 338deg, #0000 0 350deg, #5cc3ff0a 0 372deg),
+  radial-gradient(90% 60% at 50% 35%, #1c4152, #0b1420 85%); }
+main { width: min(100%, 540px, calc(100vh - 345px)); min-width: min(100%, 340px); margin: 0 auto; padding: 14px 10px 24px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { display: flex; align-items: center; gap: 8px; font-size: 28px; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; margin: 0; }
+h1 svg { width: 34px; height: 34px; filter: drop-shadow(0 0 10px #35e0c4aa); }
+h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold) 55%, #fff 70%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 7s ease-in-out infinite; }
+#clock { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+#progress { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 2px; }
+#status { font-weight: 800; }
+#pips { display: flex; gap: 6px; }
+#pips i { width: 11px; height: 11px; transform: rotate(45deg); border-radius: 2px; background: #ffffff24; }
+#pips i.done { background: var(--gold); box-shadow: 0 0 8px #ffcb5299; }
+#pips i.now { background: none; border: 2px solid var(--gold); }
+#rules { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
 .row { display: flex; gap: 8px; margin: 10px 0; }
-.row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 10px; background: #34313f; color: inherit; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
-.row > [aria-pressed=true] { background: #f1edf7; color: #1b1a24; }
+.row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 13px; background: #28475a; box-shadow: 0 4px 0 #142b39, inset 0 1px 0 #ffffff2b; color: inherit; font: inherit; font-weight: 800; text-align: center; cursor: pointer; transition: transform .08s, box-shadow .08s; }
+.row > :active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #142b39, inset 0 1px 0 #ffffff2b; }
+.row > [aria-pressed=true] { background: #bff5ea; color: #0c2b2b; box-shadow: 0 4px 0 #58a699; }
 .row > :disabled { opacity: .4; cursor: default; }
+#next.won { background: var(--gold); color: #3a2500; box-shadow: 0 4px 0 #b77a10, 0 0 26px #ffcb5277; animation: pulse 1.4s ease-in-out infinite; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-#legend { display: flex; justify-content: center; gap: 4px; height: 34px; margin-bottom: 8px; }
-#legend svg { width: 32px; min-width: 0; height: 32px; opacity: .28; transition: opacity .2s; }
-#legend svg.found { opacity: 1; }
-#board { display: grid; aspect-ratio: 1; background: #0f0e15; border: 3px solid #0f0e15; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-.cell { appearance: none; border: 0 solid #0f0e15; margin: 0; padding: 0; min-width: 0; min-height: 0; background: var(--c); background-clip: padding-box; position: relative; display: grid; place-items: center; cursor: pointer; box-shadow: inset 0 0 0 1px #0003; }
-.cell:focus-visible { outline-offset: -4px; z-index: 1; }
-.cell svg { width: 82%; height: 82%; pointer-events: none; animation: pop .18s ease-out; }
-.cell.x::after { content: ""; width: 34%; height: 34%; background: #15131dcc; clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
-.cell.auto::after { opacity: .45; }
-.cell.bad { background: repeating-linear-gradient(45deg, #d3202f 0 8px, #8f1320 8px 16px); }
-.cell.hint { box-shadow: inset 0 0 0 4px #fff; }
-#message { min-height: 24px; text-align: center; font-weight: 600; margin-top: 10px; }
-@keyframes pop { from { transform: scale(.4); } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+#legend { display: flex; justify-content: center; gap: 4px; padding: 6px 8px; margin-bottom: 10px; border-radius: 14px; background: #06101a99; box-shadow: inset 0 2px 5px #0008, 0 1px 0 #ffffff14; }
+#legend svg { width: 32px; min-width: 0; height: 28px; opacity: .3; filter: grayscale(.75); }
+#legend svg.found { opacity: 1; filter: drop-shadow(0 0 5px var(--c)); }
+#board { display: grid; aspect-ratio: 1; padding: 5px; background: #06101a; border-radius: 18px; box-shadow: 0 14px 40px #0009, 0 0 0 2px #2b4c5e; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cell { appearance: none; border: 0; margin: 0; padding: 0; min-width: 0; min-height: 0; background: none; position: relative; display: grid; place-items: center; cursor: pointer; }
+.cell::before { content: ""; position: absolute; inset: var(--inset); border-radius: var(--radius); background: linear-gradient(#ffffff30, #fff0 55%), var(--c); box-shadow: inset 0 0 0 .5px #0000003d, 0 var(--depth) 0 color-mix(in srgb, var(--c), #000 48%); animation: rise .3s var(--delay) cubic-bezier(.2, 1.5, .5, 1) backwards; }
+.cell:focus-visible { outline-offset: -4px; border-radius: 10px; z-index: 1; }
+.cell svg { position: relative; width: 80%; height: 80%; pointer-events: none; filter: drop-shadow(0 0 5px var(--c)); animation: pop .32s cubic-bezier(.2, 1.9, .4, 1); }
+.cell.gem::before { background: radial-gradient(circle, color-mix(in srgb, var(--c), #06101a 45%), #06101a 78%); box-shadow: inset 0 0 0 2px var(--c), inset 0 3px 8px #000; }
+.cell.x::after { content: ""; position: absolute; width: 32%; height: 32%; background: #08131ec9; clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
+.cell.auto::after { opacity: .42; }
+.cell.bad::before { background: repeating-linear-gradient(45deg, #e3263a 0 7px, #8f1024 7px 14px); box-shadow: inset 0 0 0 2px #fff; }
+.cell.bad svg { animation: shake .35s; }
+.cell.hint::before { box-shadow: inset 0 0 0 4px #fff, 0 0 16px #fff; }
+#board.won .cell svg { animation: hop .6s var(--delay) ease-in-out 2; }
+#message { display: grid; place-items: center; min-height: 28px; text-align: center; font-size: 15px; font-weight: 700; margin-top: 12px; }
+#message.won { color: var(--gold); font-size: 20px; font-weight: 900; animation: pop .4s cubic-bezier(.2, 1.9, .4, 1); }
+.spark { position: fixed; z-index: 5; width: 26px; height: 26px; margin: -13px; pointer-events: none; }
+.spark svg { display: block; width: 100%; height: 100%; }
+@keyframes pop { from { transform: scale(.3); } }
+@keyframes rise { from { transform: scale(.2); opacity: 0; } }
+@keyframes shake { 25%, 75% { transform: translateX(-12%); } 50% { transform: translateX(12%); } }
+@keyframes hop { 40% { transform: translateY(-22%) scale(1.18) rotate(8deg); } }
+@keyframes pulse { 50% { box-shadow: 0 4px 0 #b77a10, 0 0 8px #ffcb5233; } }
+@keyframes shimmer { 0%, 55% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>Gemseek</h1><div id="status"></div></header>
+  <header><h1><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M28 12H72L96 40 50 94 4 40Z" fill="#17b8a0"/><path d="M4 40H32L50 94Z" fill="#35e0c4"/><path d="M28 12H72L68 40H32Z" fill="#d5fff6"/><path d="M28 12 4 40H32ZM68 40H32L50 94Z" fill="#79f0dc"/></svg><span>Gemseek</span></h1><div id="clock"></div></header>
+  <div id="progress"><div id="status"></div><div id="pips" aria-hidden="true"></div></div>
   <div id="rules">Find one gem in every color, row and column. Gems never touch, not even diagonally.</div>
   <div id="legend" aria-hidden="true"></div>
   <div id="board" role="group" aria-label="Board"></div>
@@ -57,8 +89,8 @@ const STAGES = [[6, 0], [7, 0], [7, 1], [8, 1], [9, 1], [9, 2], [10, 2]];
 const LEVELS_PER_STAGE = 5;
 const stageOf = level => STAGES[Math.min(Math.floor((level - 1) / LEVELS_PER_STAGE), STAGES.length - 1)];
 const stageName = level => `${stageOf(level)[0]}×${stageOf(level)[0]} ${DIFFICULTIES[stageOf(level)[1]]}`;
-const COLORS = [['Brown', '#a87855'], ['Orange', '#e39a3b'], ['Yellow', '#ecd676'], ['Green', '#8fce6c'], ['Teal', '#4f9d97'],
-  ['Sky', '#7fc4f2'], ['Navy', '#53659c'], ['Violet', '#8360c3'], ['Magenta', '#bd5fa3'], ['Pink', '#f5afc8']];
+const COLORS = [['Brown', '#b0764f'], ['Orange', '#ff9338'], ['Yellow', '#ffd94f'], ['Green', '#7fd858'], ['Teal', '#17a596'],
+  ['Sky', '#62c8ff'], ['Blue', '#4667d8'], ['Violet', '#9b5df0'], ['Magenta', '#dc479f'], ['Pink', '#ffb3d1']];
 const EMPTY = 0, CROSS = 1, GEM = 2;
 const $ = id => document.getElementById(id);
 
@@ -226,7 +258,7 @@ function gemSvg(region, className) {
     const angle = Math.atan2((p[1] + q[1]) / 2 - cy, (p[0] + q[0]) / 2 - cx);
     return `<polygon points="${[p, q, inner[j], inner[i]].join(' ')}" style="fill:${shade(.2 + .5 * Math.cos(angle + 2.2))}"/>`;
   }).join('');
-  return `<svg viewBox="-4 -4 108 108" class="${className}" aria-hidden="true"><g stroke="#15131d" stroke-linejoin="round" stroke-width="1.5">`
+  return `<svg viewBox="-4 -4 108 108" class="${className}" style="--c:${COLORS[region][1]}" aria-hidden="true"><g stroke="#15131d" stroke-linejoin="round" stroke-width="1.5">`
     + `<polygon points="${points.join(' ')}" stroke-width="9"/>${facets}<polygon points="${inner.join(' ')}" style="fill:${shade(.6)}"/></g></svg>`;
 }
 
@@ -274,8 +306,13 @@ function buildBoard() {
     cell.dataset.i = i;
     cell.tabIndex = i ? -1 : 0;
     cell.style.setProperty('--c', COLORS[region][1]);
-    if (r && regions[i - size] !== region) cell.style.borderTopWidth = '3px';
-    if (c && regions[i - 1] !== region) cell.style.borderLeftWidth = '3px';
+    // Cells of one color form a slab: gaps and round corners only along its outline.
+    const top = !r || regions[i - size] !== region, bottom = r === size - 1 || regions[i + size] !== region;
+    const left = !c || regions[i - 1] !== region, right = c === size - 1 || regions[i + 1] !== region;
+    cell.style.setProperty('--inset', [top ? 1.5 : 0, right ? 1.5 : 0, bottom ? 5 : 0, left ? 1.5 : 0].map(v => v + 'px').join(' '));
+    cell.style.setProperty('--radius', [top && left, top && right, bottom && right, bottom && left].map(v => v ? '9px' : 0).join(' '));
+    cell.style.setProperty('--depth', bottom ? '3.5px' : 0);
+    cell.style.setProperty('--delay', (r + c) * 18 + 'ms');
     board.append(cell);
     return cell;
   });
@@ -286,9 +323,11 @@ function render() {
   if (!won && placed.length === size && !bad.length) {
     won = true;
     $('message').textContent = `All ${size} gems found in ${clock()}!`;
+    if (history.length) celebrate();
   }
   cells.forEach((cell, i) => {
     const auto = isAuto(i), mark = marks[i];
+    cell.classList.toggle('gem', mark === GEM);
     cell.classList.toggle('x', mark === CROSS || auto);
     cell.classList.toggle('auto', auto);
     cell.classList.toggle('bad', bad.includes(i));
@@ -305,12 +344,35 @@ function render() {
   $('auto').setAttribute('aria-pressed', autoCross);
   $('previous').disabled = level === 1;
   $('next').textContent = !won ? 'Skip level' : stageOf(level + 1) === stageOf(level) ? 'Next level' : `Next: ${stageName(level + 1)}`;
-  $('next').setAttribute('aria-pressed', won);
+  ['next', 'board', 'message'].forEach(id => $(id).classList.toggle('won', won));
+  const done = (level - 1) % LEVELS_PER_STAGE;
+  $('pips').innerHTML = [...Array(LEVELS_PER_STAGE).keys()].map(i => `<i class="${i < done || i === done && won ? 'done' : i === done ? 'now' : ''}"></i>`).join('');
   showStatus();
   save();
 }
 const clock = () => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-function showStatus() { $('status').textContent = `Level ${level} · ${stageName(level)} · ${clock()}`; }
+function showStatus() {
+  $('status').textContent = `Level ${level} · ${stageName(level)}`;
+  $('clock').textContent = clock();
+}
+function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = $('board').getBoundingClientRect();
+  for (let i = 0; i < 44; i++) {
+    const spark = document.createElement('div'), angle = Math.random() * 2 * Math.PI, reach = box.width * (.25 + Math.random() * .55);
+    const x = Math.cos(angle) * reach, y = Math.sin(angle) * reach - box.width * .2, turn = Math.random() * 720 - 360;
+    spark.className = 'spark';
+    spark.innerHTML = gemSvg(i % size, '');
+    spark.style.left = box.left + box.width / 2 + 'px';
+    spark.style.top = box.top + box.height / 2 + 'px';
+    document.body.append(spark);
+    spark.animate([
+      { transform: 'scale(.2)', opacity: 1, easing: 'cubic-bezier(.1, .8, .3, 1)' },
+      { transform: `translate(${x}px, ${y}px) rotate(${turn / 2}deg) scale(1.1)`, opacity: 1, offset: .45, easing: 'ease-in' },
+      { transform: `translate(${x * 1.15}px, ${y + box.width * .7}px) rotate(${turn}deg) scale(.6)`, opacity: 0 }
+    ], 1500 + Math.random() * 700).onfinish = () => spark.remove();
+  }
+}
 
 // ---------- Input: tap cycles a cell, drag paints crosses ----------
 let drag = null;
@@ -360,7 +422,7 @@ $('undo').onclick = () => { marks = history.pop(); hintCell = -1; $('message').t
 $('reset').onclick = () => { remember(); marks.fill(EMPTY); render(); };
 $('auto').onclick = () => {
   autoCross = !autoCross;
-  if (!won) $('message').textContent = autoCross ? 'On: cells your gems rule out are crossed out for you.' : 'Off: you cross out cells yourself.';
+  if (!won) $('message').textContent = autoCross ? 'On: ruled-out cells are crossed out for you.' : 'Off: you cross out cells yourself.';
   render();
 };
 $('previous').onclick = () => start(level - 1);
