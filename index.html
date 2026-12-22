@@ -14,7 +14,7 @@
 <title>Gemseek</title>
 <style>
 * { box-sizing: border-box; }
-:root { --gold: #ffcb52; --ink: #0b1420; --muted: #9fb4c4; }
+:root { --gold: #ffcb52; --ink: #0b1420; --cross: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
 html { background: var(--ink); overscroll-behavior: none; touch-action: manipulation; }
 body { margin: 0; min-height: 100vh; color: #f3f8fb; font: 16px/1.4 ui-rounded, "SF Pro Rounded", Nunito, "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
@@ -22,7 +22,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
   conic-gradient(from 100deg at 105% 30%, #0000 0 140deg, #ffcb520b 0 155deg, #0000 0 163deg, #ff7ac010 0 185deg, #0000 0),
   conic-gradient(from 0deg at 40% 112%, #0000 0 320deg, #5cc3ff10 0 338deg, #0000 0 350deg, #5cc3ff0a 0 372deg),
   radial-gradient(90% 60% at 50% 35%, #1c4152, #0b1420 85%); }
-main { width: min(100%, 540px, calc(100vh - 345px)); min-width: min(100%, 340px); margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom)); }
+main { width: min(100%, 540px, calc(100vh - 374px)); min-width: min(100%, 340px); margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom)); }
 header { display: flex; justify-content: space-between; align-items: center; }
 h1 { display: flex; align-items: center; gap: 8px; font-size: 28px; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; margin: 0; }
 h1 svg { width: 34px; height: 34px; filter: drop-shadow(0 0 10px #35e0c4aa); }
@@ -34,7 +34,21 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 #pips i { width: 11px; height: 11px; transform: rotate(45deg); border-radius: 2px; background: #ffffff24; }
 #pips i.done { background: var(--gold); box-shadow: 0 0 8px #ffcb5299; }
 #pips i.now { background: none; border: 2px solid var(--gold); }
-#rules { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+#rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+#rules > div { display: flex; align-items: center; gap: 7px; min-height: 60px; padding: 6px; border-radius: 12px; background: #ffffff12; font-size: 12px; line-height: 1.2; font-weight: 700; }
+.mini { flex: none; display: grid; grid-template-columns: repeat(3, 15px); grid-auto-rows: 15px; gap: 1.5px; }
+.mini i { display: grid; place-items: center; border-radius: 3px; background: #7fd85855; }
+.mini i.x { background: #7fd858; }
+.mini i.x::after { content: ""; width: 60%; height: 60%; background: #08131e; clip-path: var(--cross); }
+.mini i.g { background: #06101a; box-shadow: inset 0 0 0 1px #7fd858; }
+.mini svg { width: 90%; height: 90%; }
+#howto { display: flex; justify-content: space-around; align-items: center; min-height: 28px; margin-top: 12px; color: #d3e0e8; font-size: 13px; font-weight: 700; }
+#howto > div { display: flex; align-items: center; gap: 6px; }
+#howto .mini { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 20px; grid-auto-rows: 20px; }
+#howto .mini:has(> :nth-child(3)) { grid-auto-columns: 15px; grid-auto-rows: 15px; }
+#message:empty, #message:not(:empty) + #howto { display: none; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 359px) { #rules > div { gap: 5px; padding: 5px; font-size: 11px; } .mini { grid-template-columns: repeat(3, 11px); grid-auto-rows: 11px; } #howto { font-size: 12px; } }
 .row { display: flex; gap: 8px; margin: 10px 0; }
 .row > * { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 13px; background: #28475a; box-shadow: 0 4px 0 #142b39, inset 0 1px 0 #ffffff2b; color: inherit; font: inherit; font-weight: 800; text-align: center; cursor: pointer; transition: transform .08s, box-shadow .08s; touch-action: manipulation; }
 .row > :active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #142b39, inset 0 1px 0 #ffffff2b; }
@@ -51,7 +65,7 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 .cell:focus-visible { outline-offset: -4px; border-radius: 10px; z-index: 1; }
 .cell svg { position: relative; width: 80%; height: 80%; pointer-events: none; filter: drop-shadow(0 0 5px var(--c)); animation: pop .32s cubic-bezier(.2, 1.9, .4, 1); }
 .cell.gem::before { background: radial-gradient(circle, color-mix(in srgb, var(--c), #06101a 45%), #06101a 78%); box-shadow: inset 0 0 0 2px var(--c), inset 0 3px 8px #000; }
-.cell.x::after { content: ""; position: absolute; width: 32%; height: 32%; background: #08131ec9; clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
+.cell.x::after { content: ""; position: absolute; width: 32%; height: 32%; background: #08131ec9; clip-path: var(--cross); }
 .cell.auto::after { opacity: .42; }
 .cell.bad::before { background: repeating-linear-gradient(45deg, #e3263a 0 7px, #8f1024 7px 14px); box-shadow: inset 0 0 0 2px #fff; }
 .cell.bad svg { animation: shake .35s; }
@@ -74,10 +88,20 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 <main>
   <header><h1><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M28 12H72L96 40 50 94 4 40Z" fill="#17b8a0"/><path d="M4 40H32L50 94Z" fill="#35e0c4"/><path d="M28 12H72L68 40H32Z" fill="#d5fff6"/><path d="M28 12 4 40H32ZM68 40H32L50 94Z" fill="#79f0dc"/></svg><span>Gemseek</span></h1><div id="clock"></div></header>
   <div id="progress"><div id="status"></div><div id="pips" aria-hidden="true"></div></div>
-  <div id="rules">Find one gem in every color, row and column. Gems never touch, not even diagonally.</div>
+  <div id="rules">
+    <div><div class="mini" data-cells="xxxxg.x.." aria-hidden="true"></div>1 gem per color</div>
+    <div><div class="mini" data-cells="xgx.x..x." aria-hidden="true"></div>1 gem per row and column</div>
+    <div><div class="mini" data-cells="xxxxgxxxx" aria-hidden="true"></div>Gems must not touch</div>
+  </div>
   <div id="legend" aria-hidden="true"></div>
   <div id="board" role="group" aria-label="Board"></div>
   <div id="message" role="status"></div>
+  <div id="howto">
+    <div><div class="mini" data-cells="x" aria-hidden="true"></div>1 tap<span class="spoken">: cross</span></div>
+    <div><div class="mini" data-cells="g" aria-hidden="true"></div>2 taps<span class="spoken">: gem</span></div>
+    <div><div class="mini" data-cells="." aria-hidden="true"></div>3 taps<span class="spoken">: empty</span></div>
+    <div><div class="mini" data-cells="xxx" aria-hidden="true"></div>Drag<span class="spoken">: many crosses</span></div>
+  </div>
   <div class="row">
     <button id="undo">Undo</button>
     <button id="hint">Hint</button>
@@ -294,7 +318,8 @@ const isAuto = cell => autoCross && marks[cell] === EMPTY && gems().some(g => co
 
 function remember() { history.push(marks.slice()); hintCell = -1; $('message').textContent = ''; }
 function tap(cell) {
-  if (won || isAuto(cell)) return;
+  if (won) return;
+  if (isAuto(cell)) { $('message').textContent = 'A gem you placed rules this cell out.'; return; }
   remember();
   marks[cell] = (marks[cell] + 1) % 3;
   render();
@@ -448,6 +473,9 @@ $('hint').onclick = () => {
 };
 setInterval(() => { if (!won && !document.hidden) { seconds++; showStatus(); if (seconds % 5 === 0) save(); } }, 1000);
 
+document.querySelectorAll('.mini').forEach(mini => {
+  mini.innerHTML = [...mini.dataset.cells].map(c => `<i class="${c === '.' ? '' : c}">${c === 'g' ? gemSvg(3, '') : ''}</i>`).join('');
+});
 const canRestore = Number.isInteger(saved.level) && saved.level > 0;
 start(canRestore ? saved.level : 1, canRestore ? saved : null);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
