@@ -59,12 +59,14 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 #legend { display: flex; justify-content: center; gap: 4px; padding: 6px 8px; margin-bottom: 10px; border-radius: 14px; background: #06101a99; box-shadow: inset 0 2px 5px #0008, 0 1px 0 #ffffff14; }
 #legend svg { width: 32px; min-width: 0; height: 28px; opacity: .3; filter: grayscale(.75); }
 #legend svg.found { opacity: 1; filter: drop-shadow(0 0 5px var(--c)); }
-#board { display: grid; aspect-ratio: 1; padding: 5px; background: #06101a; border-radius: 18px; box-shadow: 0 14px 40px #0009, 0 0 0 2px #2b4c5e; touch-action: none; user-select: none; -webkit-user-select: none; }
+#board { position: relative; display: grid; aspect-ratio: 1; padding: 5px; background: #06101a; border-radius: 18px; box-shadow: 0 14px 40px #0009, 0 0 0 2px #2b4c5e; touch-action: none; user-select: none; -webkit-user-select: none; }
 .cell { appearance: none; border: 0; margin: 0; padding: 0; min-width: 0; min-height: 0; background: none; position: relative; display: grid; place-items: center; cursor: pointer; }
-.cell::before { content: ""; position: absolute; inset: var(--inset); border-radius: var(--radius); background: linear-gradient(#ffffff30, #fff0 55%), var(--c); box-shadow: inset 0 0 0 .5px #0000003d, 0 var(--depth) 0 color-mix(in srgb, var(--c), #000 48%); animation: rise .3s var(--delay) cubic-bezier(.2, 1.5, .5, 1) backwards; }
+#board > .slabs { position: absolute; top: 5px; left: 5px; width: calc(100% - 10px); height: calc(100% - 10px); pointer-events: none; animation: rise .35s cubic-bezier(.2, 1.4, .5, 1); }
+.cell.gem::before, .cell.bad::before, .cell.hint::before { content: ""; position: absolute; inset: 4% 4% 8%; border-radius: 20%; }
+.cell.gem svg { width: 70%; height: 70%; margin-bottom: 4%; }
 .cell:focus-visible { outline-offset: -4px; border-radius: 10px; z-index: 1; }
 .cell svg { position: relative; width: 80%; height: 80%; pointer-events: none; filter: drop-shadow(0 0 5px var(--c)); animation: pop .32s cubic-bezier(.2, 1.9, .4, 1); }
-.cell.gem::before { background: radial-gradient(circle, color-mix(in srgb, var(--c), #06101a 45%), #06101a 78%); box-shadow: inset 0 0 0 2px var(--c), inset 0 3px 8px #000; }
+.cell.gem::before { background: radial-gradient(circle, color-mix(in srgb, var(--c), #06101a 55%), #06101a 66%); box-shadow: inset 0 0 0 2px var(--c), inset 0 3px 8px #000; }
 .cell.x::after { content: ""; position: absolute; width: 32%; height: 32%; background: #08131ec9; clip-path: var(--cross); }
 .cell.auto::after { opacity: .42; }
 .cell.bad::before { background: repeating-linear-gradient(45deg, #e3263a 0 7px, #8f1024 7px 14px); box-shadow: inset 0 0 0 2px #fff; }
@@ -326,22 +328,79 @@ function tap(cell) {
 }
 
 // ---------- Rendering ----------
+// Each color is one continuous shape, so its corners stay clean however it bends.
+// Units: a cell is 100 wide. The gap is wider at the bottom to leave room for the slab's depth.
+const GAP = { side: 3.5, top: 3.5, bottom: 11 }, DEPTH = 8;
+function slabPath(region) {
+  const { regions } = puzzle, edges = new Map();
+  const inside = (r, c) => r >= 0 && c >= 0 && r < size && c < size && regions[r * size + c] === region;
+  // Outline edges, walking clockwise: 0 east, 1 south, 2 west, 3 north.
+  const add = (x, y, dir) => edges.set(`${x},${y},${dir}`, { x, y, dir });
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (!inside(r, c)) continue;
+      if (!inside(r - 1, c)) add(c, r, 0);
+      if (!inside(r, c + 1)) add(c + 1, r, 1);
+      if (!inside(r + 1, c)) add(c + 1, r + 1, 2);
+      if (!inside(r, c - 1)) add(c, r + 1, 3);
+    }
+  }
+  const shifted = e => [e.y * 100 + GAP.top, e.x * 100 - GAP.side, e.y * 100 - GAP.bottom, e.x * 100 + GAP.side][e.dir];
+  let path = '';
+  while (edges.size) {
+    const start = edges.values().next().value, corners = [];
+    let edge = start;
+    do {
+      const x = edge.x + [1, 0, -1, 0][edge.dir], y = edge.y + [0, 1, 0, -1][edge.dir];
+      // Turning right first keeps cells that only meet diagonally apart.
+      const following = [1, 0, 3].map(turn => edges.get(`${x},${y},${(edge.dir + turn) % 4}`)).find(Boolean);
+      edges.delete(`${following.x},${following.y},${following.dir}`);
+      if (following.dir !== edge.dir) {
+        const flat = edge.dir % 2 === 0;
+        corners.push({
+          at: [shifted(flat ? following : edge), shifted(flat ? edge : following)],
+          radius: (following.dir - edge.dir + 4) % 4 === 1 ? 18 : 9
+        });
+      }
+      edge = following;
+    } while (edge !== start);
+    const toward = (a, b, far) => { const length = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + (b[0] - a[0]) * far / length, a[1] + (b[1] - a[1]) * far / length]; };
+    corners.forEach((corner, i) => {
+      const before = corners[(i + corners.length - 1) % corners.length].at, after = corners[(i + 1) % corners.length].at;
+      path += `${i ? 'L' : 'M'}${toward(corner.at, before, corner.radius)}Q${corner.at} ${toward(corner.at, after, corner.radius)}`;
+    });
+    path += 'Z';
+  }
+  return path;
+}
+function slabsSvg() {
+  const { regions } = puzzle;
+  const paths = [...Array(size).keys()].map(slabPath);
+  const slabs = paths.map((d, region) => {
+    const color = COLORS[region][1];
+    return `<path d="${d}" transform="translate(0 ${DEPTH})" style="fill:color-mix(in srgb, ${color}, #000 48%)"/>`
+      + `<path d="${d}" style="fill:${color}"/><path d="${d}" fill="url(#shine)"/>`;
+  }).join('');
+  let seams = '';
+  regions.forEach((region, i) => {
+    const x = i % size * 100, y = Math.floor(i / size) * 100;
+    if (i % size < size - 1 && regions[i + 1] === region) seams += `M${x + 100} ${y}v100`;
+    if (regions[i + size] === region) seams += `M${x} ${y + 100}h100`;
+  });
+  return `<svg class="slabs" viewBox="0 0 ${size * 100} ${size * 100}" aria-hidden="true">`
+    + '<linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+    + `<clipPath id="outline"><path d="${paths.join('')}"/></clipPath>${slabs}<path clip-path="url(#outline)" d="${seams}" stroke="#0000002e" stroke-width="2" fill="none"/></svg>`;
+}
 function buildBoard() {
   const board = $('board'), { regions } = puzzle;
   board.style.gridTemplate = `repeat(${size}, minmax(0, 1fr)) / repeat(${size}, minmax(0, 1fr))`;
-  board.innerHTML = '';
+  board.innerHTML = slabsSvg();
   cells = regions.map((region, i) => {
     const cell = document.createElement('button'), r = Math.floor(i / size), c = i % size;
     cell.className = 'cell';
     cell.dataset.i = i;
     cell.tabIndex = i ? -1 : 0;
     cell.style.setProperty('--c', COLORS[region][1]);
-    // Cells of one color form a slab: gaps and round corners only along its outline.
-    const top = !r || regions[i - size] !== region, bottom = r === size - 1 || regions[i + size] !== region;
-    const left = !c || regions[i - 1] !== region, right = c === size - 1 || regions[i + 1] !== region;
-    cell.style.setProperty('--inset', [top ? 1.5 : 0, right ? 1.5 : 0, bottom ? 5 : 0, left ? 1.5 : 0].map(v => v + 'px').join(' '));
-    cell.style.setProperty('--radius', [top && left, top && right, bottom && right, bottom && left].map(v => v ? '9px' : 0).join(' '));
-    cell.style.setProperty('--depth', bottom ? '3.5px' : 0);
     cell.style.setProperty('--delay', (r + c) * 18 + 'ms');
     board.append(cell);
     return cell;
