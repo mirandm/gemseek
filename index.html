@@ -62,7 +62,7 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 #board { position: relative; display: grid; aspect-ratio: 1; padding: 5px; background: #06101a; border-radius: 18px; box-shadow: 0 14px 40px #0009, 0 0 0 2px #2b4c5e; touch-action: none; user-select: none; -webkit-user-select: none; }
 .cell { appearance: none; border: 0; margin: 0; padding: 0; min-width: 0; min-height: 0; background: none; position: relative; display: grid; place-items: center; cursor: pointer; }
 #board > .slabs { position: absolute; top: 5px; left: 5px; width: calc(100% - 10px); height: calc(100% - 10px); pointer-events: none; animation: rise .35s cubic-bezier(.2, 1.4, .5, 1); }
-.cell.gem::before, .cell.bad::before, .cell.hint::before { content: ""; position: absolute; inset: 4% 4% 8%; border-radius: 20%; }
+.cell.gem::before, .cell.bad::before, .cell.hint::before, .cell.why::before { content: ""; position: absolute; inset: 4% 4% 8%; border-radius: 20%; }
 .cell.gem svg { width: 70%; height: 70%; margin-bottom: 4%; }
 .cell:focus-visible { outline-offset: -4px; border-radius: 10px; z-index: 1; }
 .cell svg { position: relative; width: 80%; height: 80%; pointer-events: none; filter: drop-shadow(0 0 5px var(--c)); animation: pop .32s cubic-bezier(.2, 1.9, .4, 1); }
@@ -71,6 +71,7 @@ h1 span { background: linear-gradient(100deg, #fff 30%, #8ff5e4 45%, var(--gold)
 .cell.auto::after { opacity: .42; }
 .cell.bad::before { background: repeating-linear-gradient(45deg, #e3263a 0 7px, #8f1024 7px 14px); box-shadow: inset 0 0 0 2px #fff; }
 .cell.bad svg { animation: shake .35s; }
+.cell.why::before { border: 2px dashed #06101a; outline: 2px dashed #fff; outline-offset: -4px; }
 .cell.hint::before { box-shadow: inset 0 0 0 4px #fff, 0 0 16px #fff; }
 #board.won .cell svg { animation: hop .6s var(--delay) ease-in-out 2; }
 #message { display: grid; place-items: center; min-height: 28px; text-align: center; font-size: 15px; font-weight: 700; margin-top: 12px; }
@@ -205,41 +206,56 @@ function clash(a, b, regions, n) {
   const rows = Math.abs(Math.floor(a / n) - Math.floor(b / n)), cols = Math.abs(a % n - b % n);
   return !rows || !cols || rows < 2 && cols < 2 || regions[a] === regions[b];
 }
-// Solves the way a person would and returns the hardest reasoning needed.
-// 0 to 2 are the indexes of DIFFICULTIES, 3 is never offered as a level:
-// 0 = some row, column or color has a single cell left
-// 1 = a gem here would leave some row, column or color without any cell
-// 2 = k colors share k rows or columns, so other colors are ruled out there
-// 3 = none of these is enough, the player has to try and backtrack
-function hardestStep(regions, n) {
+// Every row, column and color needs exactly one gem.
+function unitsOf(regions, n) {
   const all = regions.map((region, cell) => cell);
-  const lines = [cell => Math.floor(cell / n), cell => cell % n];
-  let open = all.slice(), units = [...lines, cell => regions[cell]].flatMap(key => [...Array(n).keys()].map(k => all.filter(cell => key(cell) === k)));
-  let hardest = 0;
+  const kinds = { row: cell => Math.floor(cell / n), column: cell => cell % n, color: cell => regions[cell] };
+  return Object.entries(kinds).flatMap(([kind, key]) => [...Array(n).keys()].map(k => ({ kind, k, cells: all.filter(cell => key(cell) === k) })));
+}
+// The next step a person could take, given the open cells and the units still without a gem.
+// Its difficulty is an index of DIFFICULTIES. Used both to grade levels and to explain hints.
+// 0 = a row, column or color has a single cell left, so it holds a gem
+// 1 = a gem in these cells would leave a row, column or color without any cell
+// 2 = k colors only fit in k rows or columns, so other colors are ruled out there
+function nextStep(regions, n, open, units) {
+  const left = units.map(unit => ({ ...unit, cells: unit.cells.filter(cell => open.includes(cell)) }));
+  const single = left.find(unit => unit.cells.length === 1);
+  if (single) return { difficulty: 0, unit: single, gem: single.cells[0] };
+  for (const unit of left) {
+    const cells = open.filter(cell => !unit.cells.includes(cell) && unit.cells.every(other => clash(cell, other, regions, n)));
+    if (cells.length) return { difficulty: 1, unit, cells };
+  }
+  const sets = [...Array(1 << n).keys()].map(set => [...Array(n).keys()].filter(region => set >> region & 1))
+    .filter(set => set.length).sort((a, b) => a.length - b.length);
+  const lines = { row: cell => Math.floor(cell / n), column: cell => cell % n };
+  const masks = Object.entries(lines).map(([kind, line]) => {
+    const linesOf = Array(n).fill(0);
+    open.forEach(cell => { linesOf[regions[cell]] |= 1 << line(cell); });
+    return { kind, line, linesOf };
+  });
+  // Smallest group first: it is the easiest one to explain.
+  for (const colors of sets) {
+    for (const { kind, line, linesOf } of masks) {
+      if (colors.some(region => !linesOf[region])) continue;
+      const used = colors.reduce((mask, region) => mask | linesOf[region], 0);
+      if (used.toString(2).replaceAll('0', '').length !== colors.length) continue;
+      const cells = open.filter(cell => !colors.includes(regions[cell]) && used >> line(cell) & 1);
+      if (cells.length) return { difficulty: 2, kind, colors, lines: [...Array(n).keys()].filter(k => used >> k & 1), cells };
+    }
+  }
+  return null;
+}
+// The hardest step needed to solve a level. 3 means guessing, which is never offered.
+function hardestStep(regions, n) {
+  let open = regions.map((region, cell) => cell), units = unitsOf(regions, n), hardest = 0;
   while (units.length) {
-    const left = units.map(unit => unit.filter(cell => open.includes(cell)));
-    const single = left.find(unit => unit.length === 1);
-    if (single) {
-      const gem = single[0];
-      units = units.filter(unit => !unit.includes(gem));
-      open = open.filter(cell => !clash(cell, gem, regions, n));
-      continue;
-    }
-    let keep = open.filter(cell => !left.some(unit => !unit.includes(cell) && unit.every(other => clash(cell, other, regions, n))));
-    if (keep.length < open.length) { open = keep; hardest = Math.max(hardest, 1); continue; }
-    for (const line of lines) {
-      const linesOf = Array(n).fill(0);
-      open.forEach(cell => { linesOf[regions[cell]] |= 1 << line(cell); });
-      for (let set = 1; set < 1 << n && keep.length === open.length; set++) {
-        const colors = [...Array(n).keys()].filter(region => set >> region & 1);
-        if (colors.some(region => !linesOf[region])) continue;
-        const used = colors.reduce((mask, region) => mask | linesOf[region], 0);
-        if (used.toString(2).replaceAll('0', '').length !== colors.length) continue;
-        keep = open.filter(cell => set >> regions[cell] & 1 || !(used >> line(cell) & 1));
-      }
-    }
-    if (keep.length === open.length) return 3;
-    open = keep; hardest = 2;
+    const step = nextStep(regions, n, open, units);
+    if (!step) return 3;
+    if (step.difficulty === 0) {
+      units = units.filter(unit => !unit.cells.includes(step.gem));
+      open = open.filter(cell => !clash(cell, step.gem, regions, n));
+    } else open = open.filter(cell => !step.cells.includes(cell));
+    hardest = Math.max(hardest, step.difficulty);
   }
   return hardest;
 }
@@ -294,7 +310,7 @@ function gemSvg(region, className) {
 }
 
 // ---------- Game state ----------
-let size, level, puzzle, marks, history, seconds, won, hintCell = -1, cells = [];
+let size, level, puzzle, marks, history, seconds, won, hintCells = [], whyCells = [], cells = [];
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('gemseek')) || {}; } catch { }
 let autoCross = saved.autoCross !== false;
@@ -309,7 +325,7 @@ function start(newLevel, restored) {
   puzzle = createPuzzle(size, difficulty, level);
   marks = restored ? restored.marks : Array(size * size).fill(EMPTY);
   seconds = restored ? restored.seconds : 0;
-  history = []; won = false; hintCell = -1;
+  history = []; won = false; clearHint();
   $('message').textContent = '';
   buildBoard();
   render();
@@ -318,7 +334,8 @@ const conflict = (a, b) => clash(a, b, puzzle.regions, size);
 const gems = () => marks.map((m, i) => i).filter(i => marks[i] === GEM);
 const isAuto = cell => autoCross && marks[cell] === EMPTY && gems().some(g => conflict(g, cell));
 
-function remember() { history.push(marks.slice()); hintCell = -1; $('message').textContent = ''; }
+function clearHint() { hintCells = []; whyCells = []; $('message').textContent = ''; }
+function remember() { history.push(marks.slice()); clearHint(); }
 function tap(cell) {
   if (won) return;
   if (isAuto(cell)) { $('message').textContent = 'A gem you placed rules this cell out.'; return; }
@@ -420,7 +437,8 @@ function render() {
     cell.classList.toggle('x', mark === CROSS || auto);
     cell.classList.toggle('auto', auto);
     cell.classList.toggle('bad', bad.includes(i));
-    cell.classList.toggle('hint', i === hintCell);
+    cell.classList.toggle('hint', !won && hintCells.includes(i));
+    cell.classList.toggle('why', !won && whyCells.includes(i));
     if (mark === GEM && !cell.firstChild) cell.innerHTML = gemSvg(puzzle.regions[i], '');
     if (mark !== GEM) cell.innerHTML = '';
     cell.setAttribute('aria-label', `Row ${Math.floor(i / size) + 1}, column ${i % size + 1}, ${COLORS[puzzle.regions[i]][0]}, `
@@ -507,7 +525,7 @@ $('board').addEventListener('keydown', e => {
   cells[to].focus();
 });
 
-$('undo').onclick = () => { marks = history.pop(); hintCell = -1; $('message').textContent = ''; render(); };
+$('undo').onclick = () => { marks = history.pop(); clearHint(); render(); };
 $('reset').onclick = () => { remember(); marks.fill(EMPTY); render(); };
 $('auto').onclick = () => {
   autoCross = !autoCross;
@@ -515,18 +533,63 @@ $('auto').onclick = () => {
   render();
 };
 $('next').onclick = () => start(level + 1);
-$('hint').onclick = () => {
+// ---------- Hints: the next logical step and why ----------
+const listed = items => items.length < 2 ? `${items[0]}` : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+const unitName = unit => unit.kind === 'color' ? `the ${COLORS[unit.k][0]} area` : `${unit.kind} ${unit.k + 1}`;
+const capital = text => text[0].toUpperCase() + text.slice(1);
+
+function findHint() {
+  const { regions } = puzzle, placed = gems(), units = unitsOf(regions, size);
   const solution = puzzle.cols.map((c, row) => row * size + c);
   const wrong = marks.findIndex((m, i) => m === GEM && !solution.includes(i) || m === CROSS && solution.includes(i));
-  remember();
   if (wrong >= 0) {
-    hintCell = wrong;
-    $('message').textContent = marks[wrong] === GEM ? 'This gem is in the wrong place.' : 'This cell should not be crossed out.';
-  } else {
-    hintCell = solution.find(i => marks[i] !== GEM);
-    marks[hintCell] = GEM;
-    $('message').textContent = 'Here is one gem.';
+    if (marks[wrong] === CROSS) return { show: [wrong], text: 'Remove this ✕: a gem is hidden here.' };
+    const other = placed.find(g => g !== wrong && conflict(g, wrong));
+    if (other !== undefined) return { show: [wrong], why: [other], text: 'Wrong gem: two gems cannot share a row, column or color, or touch.' };
+    const blocked = units.find(unit => !unit.cells.includes(wrong) && unit.cells.every(cell => conflict(cell, wrong)));
+    return blocked
+      ? { show: [wrong], why: blocked.cells, text: `Wrong gem: it leaves no place for a gem in ${unitName(blocked)}.` }
+      : { show: [wrong], text: 'Wrong gem: it leads to a dead end a few steps later.' };
   }
+  const ruledOut = marks.map((m, i) => i).filter(i => marks[i] === EMPTY && placed.some(g => conflict(g, i)));
+  if (!autoCross && ruledOut.length) {
+    return { cross: ruledOut, why: placed, text: 'Your gems rule these cells out: same row, column or color, or touching.' };
+  }
+  const open = marks.map((m, i) => i).filter(i => marks[i] === EMPTY && !ruledOut.includes(i));
+  const step = nextStep(regions, size, open, units.filter(unit => !unit.cells.some(cell => placed.includes(cell))));
+  if (!step) return { gem: solution.find(i => marks[i] !== GEM), text: 'Here is one gem.' };
+  if (step.difficulty === 0) {
+    return { gem: step.gem, why: step.unit.cells, text: `${capital(unitName(step.unit))} has only one cell left, so its gem is here.` };
+  }
+  if (step.difficulty === 1) {
+    return { cross: step.cells, why: step.unit.cells,
+      text: `A gem in ${step.cells.length > 1 ? 'any crossed cell' : 'the crossed cell'} would leave no place for one in ${unitName(step.unit)}.` };
+  }
+  const line = cell => step.kind === 'row' ? Math.floor(cell / size) : cell % size;
+  const colorNames = colors => listed(colors.map(region => COLORS[region][0]));
+  const lineNames = list => `${step.kind}${list.length > 1 ? 's' : ''} ${listed(list.map(k => k + 1))}`;
+  // "These colors fill these lines" also means "the other lines hold only the other colors". Say the shorter one.
+  const otherColors = [...new Set(open.map(cell => puzzle.regions[cell]))].filter(region => !step.colors.includes(region)).sort((a, b) => a - b);
+  const otherLines = [...new Set(open.map(line))].filter(k => !step.lines.includes(k)).sort((a, b) => a - b);
+  if (otherLines.length && otherLines.length < step.lines.length) {
+    return { cross: step.cells, why: open.filter(cell => otherLines.includes(line(cell))),
+      text: `${capital(lineNames(otherLines))} can only take ${colorNames(otherColors)}, so ${otherColors.length > 1 ? 'those gems go' : 'that gem goes'} there.` };
+  }
+  const names = colorNames(step.colors), lines = lineNames(step.lines);
+  return { cross: step.cells, why: open.filter(cell => step.colors.includes(regions[cell])),
+    text: step.colors.length === 1
+      ? `${names} only fits in ${lines}, so no other color can have its gem there.`
+      : `${names} only fit in ${lines}. Their gems fill them, so no other color can.` };
+}
+$('hint').onclick = () => {
+  const hint = findHint();
+  if (hint.gem !== undefined || hint.cross) remember();
+  else clearHint();
+  if (hint.gem !== undefined) marks[hint.gem] = GEM;
+  (hint.cross || []).forEach(cell => { marks[cell] = CROSS; });
+  hintCells = hint.show || hint.cross || [hint.gem];
+  whyCells = hint.why || [];
+  $('message').textContent = hint.text;
   render();
 };
 setInterval(() => { if (!won && !document.hidden) { seconds++; showStatus(); if (seconds % 5 === 0) save(); } }, 1000);

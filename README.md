@@ -14,6 +14,8 @@ Or open `index.html` in a browser. No build, no dependencies.
 
 **Controls:** tap a cell to cycle ✕ → gem → empty; drag to paint or erase ✕. Keyboard: arrows and Enter.
 
+**Hint** makes the next logical step and says why. Solid frames mark the cells it changed, dashed frames the cells that explain it. It points out mistakes first.
+
 **Auto ✕** crosses out the cells that your placed gems rule out. Turn it off to cross them out yourself.
 
 Board size and difficulty grow as you play:
